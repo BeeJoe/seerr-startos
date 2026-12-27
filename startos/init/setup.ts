@@ -17,12 +17,12 @@ export const tasks = sdk.setupOnInit(async (effects) => {
   if (!state?.configured) {
     await sdk.action.createOwnTask(effects, connectJellyfin, 'critical', {
       reason: i18n(
-        'Connect a Jellyfin administrator account to initialize Seerr.',
+        'Connect a Jellyfin administrator account to initialize Allseerr.',
       ),
     })
   } else if (!state.password) {
     await sdk.action.createOwnTask(effects, setAdminPassword, 'critical', {
-      reason: i18n('Generate the Seerr owner password before starting.'),
+      reason: i18n('Generate the Allseerr owner password before starting.'),
     })
   }
 })

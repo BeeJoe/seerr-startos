@@ -5,6 +5,7 @@ import { i18n } from './i18n'
 import {
   addArrMount,
   arrAddress,
+  arrIds,
   configMounts,
   jellyfinAddress,
   jellyfinSettings,
@@ -16,46 +17,50 @@ import {
 export const main = sdk.setupMain(async ({ effects }) => {
   const store = await storeJson.read().const(effects)
   if (!store?.jellyfinConfigured || !store.adminPassword)
-    throw new Error(i18n('Complete the setup actions before starting Seerr.'))
+    throw new Error(
+      i18n('Complete the setup actions before starting Allseerr.'),
+    )
   const address = await jellyfinAddress(effects).const()
-  const radarrAddress = store.radarr
-    ? await arrAddress(effects, 'radarr').const()
-    : null
-  const sonarrAddress = store.sonarr
-    ? await arrAddress(effects, 'sonarr').const()
-    : null
+  const providers = await Promise.all(
+    arrIds.map(async (id) => ({
+      id,
+      desired: store[id],
+      address: store[id] ? await arrAddress(effects, id).const() : null,
+    })),
+  )
   let mounts = configMounts()
-  if (store.radarr && radarrAddress) mounts = addArrMount(mounts, 'radarr')
-  if (store.sonarr && sonarrAddress) mounts = addArrMount(mounts, 'sonarr')
+  for (const { id, address } of providers)
+    if (address) mounts = addArrMount(mounts, id)
   const sub = sdk.SubContainer.of(
     effects,
     { imageId: 'seerr' },
     mounts,
     'seerr-sub',
   )
-  const radarrKey =
-    store.radarr && radarrAddress
-      ? await FileHelper.string(await sub.subpath('/mnt/radarr/api-key'))
-          .read()
-          .const(effects)
+  const connections: Record<string, unknown> = {}
+  for (const { id, desired, address } of providers) {
+    const apiKey = address
+      ? (
+          await FileHelper.string(await sub.subpath(`/mnt/${id}/api-key`))
+            .read()
+            .const(effects)
+        )?.trim()
       : null
-  const sonarrKey =
-    store.sonarr && sonarrAddress
-      ? await FileHelper.string(await sub.subpath('/mnt/sonarr/api-key'))
-          .read()
-          .const(effects)
-      : null
+    connections[id] = desired ? { ...desired, address, apiKey } : null
+  }
+  for (const id of ['bazarr', 'chaptarr'] as const) {
+    const desired = store[id]
+    connections[id] = desired
+      ? { ...desired, address: await arrAddress(effects, id).const() }
+      : desired
+  }
   await maintain(effects, {
     mode: 'reconcile',
     address,
     email: store.email,
     adminPassword: store.adminPassword,
-    radarr: store.radarr
-      ? { ...store.radarr, address: radarrAddress, apiKey: radarrKey?.trim() }
-      : null,
-    sonarr: store.sonarr
-      ? { ...store.sonarr, address: sonarrAddress, apiKey: sonarrKey?.trim() }
-      : null,
+    ...connections,
+    audiobookshelf: store.audiobookshelf,
   })
   await sub.writeFile('/app/startos-root-ca.crt', await sdk.getRootCa(effects))
   return sdk.Daemons.of(effects)
@@ -86,7 +91,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             .read((s) => s.jellyfin.apiKey)
             .once()
           return ready(address && key ? `http://${address}/System/Info` : '', {
-            Authorization: `MediaBrowser Client="Seerr", Device="StartOS Health", DeviceId="seerr-health", Version="1", Token="${key ?? ''}"`,
+            Authorization: `MediaBrowser Client="Allseerr", Device="StartOS Health", DeviceId="seerr-health", Version="1", Token="${key ?? ''}"`,
           })
         },
       },

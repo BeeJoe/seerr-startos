@@ -1,5 +1,8 @@
 import { FileHelper, T, z } from '@start9labs/start-sdk'
-import { uiPort as jellyfinPort } from 'jellyfin-startos/startos/utils'
+import {
+  uiHostId as jellyfinHostId,
+  uiPort as jellyfinPort,
+} from 'jellyfin-startos/startos/utils'
 import {
   uiHostId as radarrHostId,
   uiPort as radarrPort,
@@ -10,13 +13,41 @@ import {
 } from 'sonarr-startos/startos/utils'
 import { manifest as radarrManifest } from 'radarr-startos/startos/manifest'
 import { manifest as sonarrManifest } from 'sonarr-startos/startos/manifest'
+import {
+  uiHostId as lidarrHostId,
+  uiPort as lidarrPort,
+} from 'lidarr-startos/startos/utils'
+import { manifest as lidarrManifest } from 'lidarr-startos/startos/manifest'
+import {
+  uiHostId as bazarrHostId,
+  uiPort as bazarrPort,
+} from 'bazarr-startos/startos/utils'
+import {
+  uiHostId as chaptarrHostId,
+  uiPort as chaptarrPort,
+} from 'chaptarr-startos/startos/utils'
+import { uiPort as shelfPort } from 'audiobookshelf-startos/startos/utils'
 import { sdk } from './sdk'
 import { i18n } from './i18n'
 
 export const uiPort = 5055
 export const uiHostId = 'ui-multi'
-export type ArrId = 'radarr' | 'sonarr'
+export const arrIds = ['radarr', 'sonarr', 'lidarr'] as const
+export type ArrId = (typeof arrIds)[number]
 export const arrServices = {
+  lidarr: {
+    title: 'Lidarr',
+    hostId: lidarrHostId,
+    port: lidarrPort,
+    api: 'v1',
+  },
+  chaptarr: {
+    title: 'Chaptarr',
+    hostId: chaptarrHostId,
+    port: chaptarrPort,
+    api: 'v1',
+  },
+  bazarr: { title: 'Bazarr', hostId: bazarrHostId, port: bazarrPort, api: '' },
   radarr: {
     title: 'Radarr',
     hostId: radarrHostId,
@@ -31,17 +62,29 @@ export const arrServices = {
   },
 } as const
 
-// Jellyfin exports its port but not its host id; the pinned interfaces.ts binds 'main'.
 export function jellyfinAddress(effects: T.Effects) {
   return sdk.host.getBridgeAddress(effects, {
     packageId: 'jellyfin',
-    hostId: 'main',
+    hostId: jellyfinHostId,
     internalPort: jellyfinPort,
     ssl: false,
   })
 }
 
-export function arrAddress(effects: T.Effects, id: ArrId) {
+export async function shelfUrls(effects: T.Effects) {
+  const host = await sdk.host
+    .get(effects, { packageId: 'audiobookshelf', hostId: 'ui-multi' })
+    .once()
+  const ui = host?.bindings[shelfPort]?.interfaces.ui
+  return (
+    ui?.addressInfo.nonLocal
+      .format()
+      .filter((url) => url.startsWith('https://'))
+      .map((url) => url.replace(/\/$/, '')) ?? []
+  )
+}
+
+export function arrAddress(effects: T.Effects, id: keyof typeof arrServices) {
   const service = arrServices[id]
   return sdk.host.getBridgeAddress(effects, {
     packageId: id,
@@ -53,7 +96,7 @@ export function arrAddress(effects: T.Effects, id: ArrId) {
 
 export function configMounts() {
   return sdk.Mounts.of().mountVolume({
-    volumeId: 'main',
+    volume: sdk.volumes.main,
     subpath: null,
     mountpoint: '/app/config',
     readonly: false,
@@ -64,52 +107,52 @@ export function addArrMount(
   mounts: ReturnType<typeof configMounts>,
   id: ArrId,
 ) {
-  return id === 'radarr'
-    ? mounts.mountDependency<typeof radarrManifest>({
-        dependencyId: id,
-        volumeId: 'public',
-        subpath: null,
-        mountpoint: '/mnt/radarr',
-        readonly: true,
-      })
-    : mounts.mountDependency<typeof sonarrManifest>({
-        dependencyId: id,
-        volumeId: 'public',
-        subpath: null,
-        mountpoint: '/mnt/sonarr',
-        readonly: true,
-      })
+  return mounts.mountDependency<
+    typeof radarrManifest | typeof sonarrManifest | typeof lidarrManifest
+  >({
+    dependencyId: id,
+    volumeId: 'public',
+    subpath: null,
+    mountpoint: `/mnt/${id}`,
+    readonly: true,
+  })
 }
 
-export async function readArr(effects: T.Effects, id: ArrId) {
+export async function readArr(
+  effects: T.Effects,
+  id: keyof typeof arrServices,
+  suppliedKey?: string,
+) {
   const address = await arrAddress(effects, id).once()
   if (!address)
     throw new Error(
       i18n('Install and start the selected service, then try again.'),
     )
-  const apiKey = await sdk.SubContainer.withTemp(
-    effects,
-    { imageId: 'seerr' },
-    addArrMount(sdk.Mounts.of(), id),
-    'read-integration-key',
-    async (sub) =>
-      (
-        await FileHelper.string(sub.subpath(`/mnt/${id}/api-key`))
-          .read()
-          .once()
-      )?.trim(),
-  )
+  const apiKey =
+    id === 'chaptarr' || id === 'bazarr'
+      ? suppliedKey
+      : await sdk.SubContainer.withTemp(
+          effects,
+          { imageId: 'seerr' },
+          addArrMount(sdk.Mounts.of(), id),
+          'read-integration-key',
+          async (sub) =>
+            (
+              await FileHelper.string(sub.subpath(`/mnt/${id}/api-key`))
+                .read()
+                .once()
+            )?.trim(),
+        )
   if (!apiKey)
     throw new Error(i18n('The selected service has not published an API key.'))
+  const base = id === 'bazarr' ? 'api' : 'api/' + arrServices[id].api
   async function get(path: string): Promise<unknown> {
-    const response = await fetch(
-      `http://${address}/api/${arrServices[id].api}/${path}`,
-      {
-        headers: { 'X-Api-Key': apiKey! },
-        signal: AbortSignal.timeout(10000),
-      },
-    )
-    if (!response.ok)
+    const response = await fetch(`http://${address}/${base}/${path}`, {
+      headers: { 'X-Api-Key': apiKey! },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => null)
+    if (!response?.ok)
       throw new Error(i18n('The selected service rejected the connection.'))
     return response.json()
   }
@@ -160,7 +203,7 @@ async function run(input) {
         try { await new JellyfinAPI('http://' + input.address, apiKey, deviceId).getSystemInfo(); }
         catch { apiKey = ''; }
       }
-      if (!apiKey) apiKey = await tokenClient.createApiToken('Seerr');
+      if (!apiKey) apiKey = await tokenClient.createApiToken('Allseerr');
       owner = owner || new User({ id: 1 });
       Object.assign(owner, {
         email: input.email, jellyfinUsername: account.User.Name,
@@ -190,23 +233,46 @@ async function run(input) {
       const url = new URL('http://' + input.address);
       settings.jellyfin = { ...settings.jellyfin, ip: url.hostname, port: Number(url.port), useSsl: false, urlBase: '' };
     }
-    for (const id of ['radarr', 'sonarr']) {
+    if (input.bazarr === null) {
+      settings.bazarr = {hostname:'', port:0, apiKey:'', useSsl:false, urlBase:''};
+    } else if (input.bazarr?.address) {
+      const url = new URL('http://' + input.bazarr.address);
+      settings.bazarr = {hostname:url.hostname, port:Number(url.port), apiKey:input.bazarr.apiKey, useSsl:false, urlBase:''};
+    }
+    if (input.audiobookshelf !== undefined && (settings.audiobookshelf.url || '') !== (input.audiobookshelf || '')) {
+      // Never forward saved credentials to a replacement URL.
+      settings.audiobookshelf = {url:input.audiobookshelf || '', apiKey:'', adminApiKey:'', libraryId:'', ebookLibraryId:''};
+    }
+    for (const id of ['radarr', 'sonarr', 'lidarr', 'chaptarr']) {
       if (!Object.hasOwn(input, id)) continue;
       const desired = input[id];
-      const name = (id === 'radarr' ? 'Radarr' : 'Sonarr') + ' (StartOS)';
+      const name = id[0].toUpperCase() + id.slice(1) + ' (StartOS)';
       const previous = settings[id].find(s => s.name === name);
       if (desired === null) { settings[id] = settings[id].filter(s => s.name !== name); continue; }
       if (!desired.address || !desired.apiKey) continue;
       const url = new URL('http://' + desired.address);
+      const profile = id === 'chaptarr' ? desired.ebook : desired;
       const entry = { ...previous, id: previous?.id ?? Math.max(-1, ...settings[id].map(s => s.id)) + 1,
         name, hostname: url.hostname, port: Number(url.port), apiKey: desired.apiKey,
-        useSsl: false, baseUrl: '', activeProfileId: desired.profileId,
-        activeProfileName: desired.profileName, activeDirectory: desired.rootFolder,
+        useSsl: false, baseUrl: '', activeProfileId: profile?.profileId ?? 0,
+        activeProfileName: profile?.profileName ?? '', activeDirectory: profile?.rootFolder ?? '',
         tags: previous?.tags ?? [], is4k: false, isDefault: true,
         syncEnabled: true, preventSearch: previous?.preventSearch ?? false,
         tagRequests: previous?.tagRequests ?? false, overrideRule: previous?.overrideRule ?? [],
       };
       if (id === 'radarr') entry.minimumAvailability = previous?.minimumAvailability ?? 'released';
+      else if (id === 'lidarr' || id === 'chaptarr') {
+        entry.activeMetadataProfileId = profile?.metadataProfileId ?? 0;
+        entry.activeMetadataProfileName = profile?.metadataProfileName ?? '';
+        if (id === 'chaptarr') {
+          const audio = desired.audiobook;
+          entry.activeAudiobookProfileId = audio?.profileId;
+          entry.activeAudiobookProfileName = audio?.profileName;
+          entry.activeAudiobookMetadataProfileId = audio?.metadataProfileId;
+          entry.activeAudiobookMetadataProfileName = audio?.metadataProfileName;
+          entry.activeAudiobookDirectory = audio?.rootFolder;
+        }
+      }
       else Object.assign(entry, { seriesType: previous?.seriesType ?? 'standard',
         animeSeriesType: previous?.animeSeriesType ?? 'anime', enableSeasonFolders: previous?.enableSeasonFolders ?? true,
         monitorNewItems: previous?.monitorNewItems ?? 'all' });

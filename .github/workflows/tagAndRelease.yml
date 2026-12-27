@@ -2,7 +2,7 @@ name: Tag and Release
 
 on:
   push:
-    branches: ['master']
+    branches: ['allseerr']
     paths-ignore: ['*.md']
 
 concurrency:
