@@ -60,6 +60,8 @@ The package owns `Radarr (StartOS)`, `Sonarr (StartOS)`, `Lidarr (StartOS)` and 
 
 Addresses and exported keys are watched reactively. A changed key or bridge address restarts Allseerr and refreshes its settings. An unavailable dependency preserves its last application record until it returns. The package does not store imported Radarr, Sonarr and Lidarr keys in its own desired-state file. Allseerr stores them in its application configuration as required.
 
+Allseerr manages download permissions in **User Access**. The default for new non-admin accounts applies to Audiobookshelf, Kavita, Komga and Grimmory. Per-person app permissions take precedence. The StartOS Audiobookshelf action sets a link and does not provision those accounts. Code-based sign-in uses the existing web interface at `/link`. E-reader downloads require a separately configured NoBookEnds Sync server that offers an OPDS catalog.
+
 ## Dependencies
 
 Jellyfin is required and supplies the libraries and media-server authentication. Radarr, Sonarr, Lidarr, Chaptarr, Bazarr and Audiobookshelf become running dependencies when selected. All expect their `primary` health checks. Declarations report dependency problems. They do not themselves gate the Allseerr daemon after initial setup.

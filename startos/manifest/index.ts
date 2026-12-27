@@ -17,7 +17,7 @@ export const manifest = setupManifest({
   volumes: ['main', 'startos'],
   images: {
     seerr: {
-      source: { dockerTag: 'ghcr.io/dancue44/allseerr:3.5.2.32' },
+      source: { dockerTag: 'ghcr.io/dancue44/allseerr:3.5.2.34' },
       arch: ['x86_64'],
     },
   },

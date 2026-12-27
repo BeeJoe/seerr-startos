@@ -41,6 +41,12 @@ Select **Disabled** in the relevant action to disconnect. Reserve names ending i
 
 Search for a title and submit a request. Check the receiving service before retrying a timeout, since the title may already be there. Increase the API request timeout in Allseerr’s network settings if needed.
 
+In **User Access**, **Let new accounts download files** is enabled by default. Turn it off to allow reading and listening without file downloads for new non-admin accounts. Existing accounts keep their permissions. Under **People**, use **Can download files** to override the default for one person in one app.
+
+When a supported app displays a sign-in code, open `/link` on your Allseerr address. Approve only a code displayed on your own device. Codes expire after 15 minutes and work once.
+
+If you use NoBookEnds Sync with e-reader downloads enabled, open **Reading apps** in your profile and connect your e-reader. Use the library address and credentials shown there to add an OPDS catalog in KOReader or CrossPoint. Your Sync server sets the weekly limit on new books.
+
 Discovery contacts online services including TMDB, MusicBrainz and Open Library. If you publish Allseerr through a tunnel to hide your home IP, route outbound traffic through it too. Otherwise metadata and notification providers can see your home IP.
 
 ## Limitations
