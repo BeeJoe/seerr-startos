@@ -39,7 +39,9 @@ Select **Disabled** in the relevant action to disconnect. Reserve names ending i
 
 **Set Admin Password** replaces the local owner password and briefly interrupts service. To reconnect a changed Jellyfin administrator, stop Allseerr, run **Connect Jellyfin** and start Allseerr again. Reconnecting preserves requests and disables new Jellyfin sign-ins until you re-enable them.
 
-Search for a title and submit a request. Check the receiving service before retrying a timeout, since the title may already be there. Increase the API request timeout in Allseerr’s network settings if needed.
+Search for a title and submit a request. If it fails, open **Settings → Stack** to check the receiving service. Allseerr checks connected apps every 10 minutes by default. Select **Check again** to refresh the results after fixing a problem.
+
+If the service was unreachable, Allseerr retries the request up to three times once the service responds again. Before retrying manually, check for pending retries and look for the title in the receiving service. A timed-out request may have succeeded there. Increase the API request timeout in Allseerr’s network settings if needed.
 
 In **User Access**, **Let new accounts download files** is enabled by default. Turn it off to allow reading and listening without file downloads for new non-admin accounts. Existing accounts keep their permissions. Under **People**, use **Can download files** to override the default for one person in one app.
 

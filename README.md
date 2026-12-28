@@ -76,7 +76,7 @@ Audiobookshelf exposes the `ui` interface on `ui-multi`. The action lists enable
 
 Allseerr reaches the other providers through `getBridgeAddress` at their assigned bridge ports. File managers, download clients, and Prowlarr belong to the Radarr/Sonarr acquisition chain and are not direct Allseerr dependencies.
 
-Allseerr retains its upstream API request timeout. A slow initial metadata lookup can add a title in Sonarr while Allseerr marks the request failed. Inspect the provider, increase the timeout in Allseerr’s network settings if needed, and retry the failed request. The package preserves that setting across restarts.
+Allseerr tracks requests that could not reach their provider in `/app/config/unsent-requests.json`. The `main` volume preserves pending retries across restarts and backups. A slow initial metadata lookup can add a title in Sonarr while Allseerr marks the request failed. Check the provider and pending retries before resubmitting. The package preserves the API request timeout set in Allseerr’s network settings.
 
 ## Network Access and Interfaces
 
@@ -109,6 +109,8 @@ A critical Connect Jellyfin prompt is raised while `jellyfinConfigured` is false
 `primary` probes `/api/v1/settings/public` and requires a successful HTTP response, with a one-minute startup grace period. Failure means Allseerr’s web server is unavailable. Inspect `seerr-sub` and maintenance logs for migrations, volume permissions, or startup errors.
 
 `jellyfin` probes the resolved Jellyfin system-info endpoint using its provisioned API key after Allseerr is ready. Failure means the required server is absent, unreachable, or rejects its API key. This check does not prove that all selected libraries can be scanned. Authentication and a real library synchronization must be checked inside Allseerr when diagnosing permission problems.
+
+Allseerr’s Stack page checks acquisition services independently of the two StartOS checks. A provider can be unreachable while both StartOS checks pass. Restarting Allseerr clears the displayed outage duration.
 
 ## Backups and Restore
 
